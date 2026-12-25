@@ -143,10 +143,16 @@ function CustomDatePicker({ value, onChange, label, placeholder, minDate }) {
     );
   }
 
+  const triggerId = `datepicker-${label.toLowerCase().replace(/\s+/g, '-')}`;
+
   return (
     <div className="form-group" style={{ marginBottom: 0, position: 'relative' }} ref={containerRef}>
-      <label className="form-label">{label}</label>
-      <div 
+      <label htmlFor={triggerId} className="form-label">{label}</label>
+      <button
+        id={triggerId}
+        type="button"
+        aria-haspopup="dialog"
+        aria-expanded={isOpen}
         onClick={() => setIsOpen(prev => !isOpen)}
         className="form-input"
         style={{
@@ -155,17 +161,19 @@ function CustomDatePicker({ value, onChange, label, placeholder, minDate }) {
           gap: '10px',
           cursor: 'pointer',
           color: value ? '#fff' : 'var(--text-muted)',
-          background: '#0a0b10',
+          background: 'rgba(0, 0, 0, 0.28)',
           padding: '12px 14px',
           height: '48px',
           borderRadius: '8px',
           border: '1px solid var(--glass-border)',
-          userSelect: 'none'
+          userSelect: 'none',
+          textAlign: 'left',
+          width: '100%'
         }}
       >
-        <CalendarIcon size={16} style={{ color: 'var(--text-muted)' }} />
-        <span style={{ fontWeight: 700, fontSize: '0.95rem' }}>{getDisplayValue() || placeholder}</span>
-      </div>
+        <CalendarIcon size={16} aria-hidden="true" style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
+        <span style={{ fontWeight: value ? 600 : 400, fontSize: '0.93rem' }}>{getDisplayValue() || placeholder}</span>
+      </button>
 
       {isOpen && (
         <div className="glass-panel animate-fade-in" style={{
@@ -175,9 +183,10 @@ function CustomDatePicker({ value, onChange, label, placeholder, minDate }) {
           background: '#121420',
           border: '1px solid var(--glass-border)',
           borderRadius: '12px',
-          padding: '20px',
-          width: '320px',
-          zIndex: 100,
+          padding: '18px',
+          width: '310px',
+          maxWidth: 'calc(100vw - 48px)',
+          zIndex: 120,
           boxShadow: '0 8px 32px rgba(0,0,0,0.6)'
         }}>
           {/* Header */}
