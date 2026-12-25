@@ -187,6 +187,11 @@ export const bookingApi = {
     invalidateFlightCache();
     return response.data;
   },
+  cancelBooking: async (bookingId) => {
+    const response = await apiClient.post(`/bookings/${bookingId}/cancel`);
+    invalidateFlightCache();
+    return response.data;
+  },
   getMyBookings: async () => {
     const response = await apiClient.get('/bookings/my-bookings');
     return response.data;

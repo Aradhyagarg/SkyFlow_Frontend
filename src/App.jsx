@@ -875,6 +875,24 @@ function App() {
               upcomingBookings={upcomingBookings}
               pastBookings={pastBookings}
               onRetry={fetchBookingHistory}
+              onPayBooking={(booking) => {
+                setCurrentBooking(booking);
+                setPaymentFlight(booking.flightDetails || null);
+                setSelectedFlight(null);
+                setActiveTab('flights');
+              }}
+              onCancelBooking={async (bookingId) => {
+                try {
+                  const res = await bookingApi.cancelBooking(bookingId);
+                  if (!res.success) {
+                    throw new Error(extractErrorMessage(res, 'Failed to cancel booking.'));
+                  }
+                  await fetchBookingHistory();
+                  if (hasSearched) fetchFlights();
+                } catch (err) {
+                  throw new Error(extractErrorMessage(err, 'Failed to cancel booking.'));
+                }
+              }}
             />
           </Suspense>
         )}
