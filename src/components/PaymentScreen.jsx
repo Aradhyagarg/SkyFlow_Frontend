@@ -1,11 +1,41 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { CreditCard, Smartphone, Landmark, ShieldCheck, AlertCircle, Loader2 } from 'lucide-react';
 import { bookingApi, extractErrorMessage } from '../services/api';
 
 function PaymentScreen({ booking, flight, returnFlight, userProfile, onPaymentSuccess, onCancel }) {
   const [payMethod, setPayMethod] = useState('razorpay');
   const [loading, setLoading] = useState(false);
+  const [razorpaySlow, setRazorpaySlow] = useState(false);
   const [error, setError] = useState('');
+  const rzpTimerRef = useRef(null);
+  const rzpInstanceRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (rzpTimerRef.current) clearTimeout(rzpTimerRef.current);
+    };
+  }, []);
+
+  const clearRazorpayTimer = () => {
+    if (rzpTimerRef.current) {
+      clearTimeout(rzpTimerRef.current);
+      rzpTimerRef.current = null;
+    }
+    setRazorpaySlow(false);
+  };
+
+  const abortRazorpayAndSwitch = (targetMethod = 'card') => {
+    clearRazorpayTimer();
+    try {
+      rzpInstanceRef.current?.close?.();
+    } catch {
+      // Ignore SDK close errors
+    }
+    document.querySelectorAll('.razorpay-container').forEach((el) => el.remove());
+    setLoading(false);
+    setPayMethod(targetMethod);
+    setError('Razorpay Checkout could not load on this network (often blocked by VPN, proxy, or extensions). You can complete checkout instantly using Card, UPI, or Net Banking in Test Mode.');
+  };
 
   const [cardNumber, setCardNumber] = useState('4242 4242 4242 4242');
   const [cardExpiry, setCardExpiry] = useState('12/30');
@@ -58,9 +88,11 @@ function PaymentScreen({ booking, flight, returnFlight, userProfile, onPaymentSu
   const handleRazorpayCheckout = async () => {
     setLoading(true);
     setError('');
+    clearRazorpayTimer();
+
     const isLoaded = await loadRazorpayScript();
     if (!isLoaded) {
-      setError('Failed to load Razorpay SDK. Please check your internet connection.');
+      setError('Failed to load Razorpay SDK. Please check your internet connection or use Card / UPI in Test Mode.');
       setLoading(false);
       return;
     }
@@ -83,6 +115,7 @@ function PaymentScreen({ booking, flight, returnFlight, userProfile, onPaymentSu
       description: booking.isRoundTrip ? 'Combined Round-Trip Ticket Payment' : 'Flight Ticket Payment',
       ...(orderData?.id && !orderData.id.startsWith('order_test_') ? { order_id: orderData.id } : {}),
       handler: async (response) => {
+        clearRazorpayTimer();
         setLoading(true);
         try {
           await processPaymentSuccess(`Razorpay (ID: ${response.razorpay_payment_id || 'test_pay_id'})`);
@@ -99,17 +132,26 @@ function PaymentScreen({ booking, flight, returnFlight, userProfile, onPaymentSu
       },
       notes: { bookingId: booking.id || booking.outboundBookingId, environment: 'Razorpay Test Mode' },
       theme: { color: '#6d28d9' },
-      modal: { ondismiss: () => setLoading(false) },
+      modal: {
+        ondismiss: () => {
+          clearRazorpayTimer();
+          setLoading(false);
+        },
+      },
     };
 
     try {
       const rzp = new window.Razorpay(options);
+      rzpInstanceRef.current = rzp;
       rzp.on('payment.failed', (response) => {
+        clearRazorpayTimer();
         setError(response.error?.description || 'Razorpay payment failed.');
         setLoading(false);
       });
       rzp.open();
+      rzpTimerRef.current = setTimeout(() => setRazorpaySlow(true), 5000);
     } catch {
+      clearRazorpayTimer();
       try {
         await processPaymentSuccess('Razorpay (Test Gateway)');
       } catch (err) {
@@ -252,6 +294,22 @@ function PaymentScreen({ booking, flight, returnFlight, userProfile, onPaymentSu
             </div>
           )}
 
+          {payMethod === 'razorpay' && razorpaySlow && (
+            <div className="alert-banner warning" role="alert" style={{ marginTop: '18px', flexDirection: 'column', alignItems: 'flex-start', gap: '10px' }}>
+              <span>
+                <strong>Razorpay is taking too long to respond.</strong> If the Razorpay modal stays blank/spinning (often caused by VPNs, proxies, or ad-blockers returning 403), switch to Card, UPI, or Net Banking in Test Mode.
+              </span>
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={() => abortRazorpayAndSwitch('card')}
+                style={{ padding: '8px 16px', fontSize: '0.84rem' }}
+              >
+                Switch to Test Card Checkout
+              </button>
+            </div>
+          )}
+
           {error && (
             <div className="alert-banner error" role="alert" style={{ marginTop: '20px' }}>
               <AlertCircle size={16} style={{ flexShrink: 0 }} aria-hidden="true" />
@@ -336,6 +394,55 @@ function PaymentScreen({ booking, flight, returnFlight, userProfile, onPaymentSu
           </div>
         )}
       </aside>
+
+      {payMethod === 'razorpay' && razorpaySlow && (
+        <div
+          role="alertdialog"
+          aria-live="assertive"
+          style={{
+            position: 'fixed',
+            bottom: '24px',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            zIndex: 2147483647,
+            background: '#121420',
+            border: '1px solid rgba(245, 158, 11, 0.5)',
+            borderRadius: '12px',
+            padding: '14px 18px',
+            boxShadow: '0 12px 36px rgba(0, 0, 0, 0.7)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '14px',
+            flexWrap: 'wrap',
+            maxWidth: 'calc(100vw - 32px)',
+            color: '#f3f4f6',
+            fontSize: '0.88rem',
+          }}
+        >
+          <span>Razorpay stuck loading? (Often blocked by VPN/proxy)</span>
+          <button
+            type="button"
+            className="btn-primary"
+            onClick={() => abortRazorpayAndSwitch('card')}
+            style={{ padding: '8px 14px', fontSize: '0.82rem' }}
+          >
+            Use Test Card Instead
+          </button>
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={() => {
+              clearRazorpayTimer();
+              try { rzpInstanceRef.current?.close?.(); } catch {}
+              document.querySelectorAll('.razorpay-container').forEach((el) => el.remove());
+              setLoading(false);
+            }}
+            style={{ padding: '8px 12px', fontSize: '0.82rem' }}
+          >
+            Close
+          </button>
+        </div>
+      )}
     </div>
   );
 }
